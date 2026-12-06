@@ -85,7 +85,7 @@ export function AssistantPage({
     let cancelled = false;
     setLoadingMessages(true);
     apiRequest<{ messages: ChatMessage[] }>(
-      `/api/chat/sessions/${encodeURIComponent(activeSessionId)}`
+      `/api/chat/${encodeURIComponent(activeSessionId)}`
     )
       .then((res) => {
         if (!cancelled) setMessages(res.messages);
