@@ -159,9 +159,17 @@ export function StudyMateChatbot({ currentRoute, onNavigate }: StudyMateChatbotP
     setErrorMsg(null);
     setLastFailedPrompt(null);
 
-    const historyForRequest = messages.slice(-10).map((m) => ({
+    const baseMessages =
+      isRetry &&
+      messages.length > 0 &&
+      messages[messages.length - 1].role === 'user' &&
+      messages[messages.length - 1].content.trim() === trimmed
+        ? messages.slice(0, -1)
+        : messages;
+
+    const historyForRequest = baseMessages.slice(-10).map((m) => ({
       role: m.role,
-      content: m.content,
+      content: m.content.slice(0, 4000),
     }));
 
     if (!isRetry) {
@@ -176,10 +184,13 @@ export function StudyMateChatbot({ currentRoute, onNavigate }: StudyMateChatbotP
     }
 
     setIsSending(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 35_000);
 
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
+        Accept: 'application/json',
       };
 
       // Attach verified Firebase ID token when signed in for strictly read-only personalization
@@ -197,6 +208,8 @@ export function StudyMateChatbot({ currentRoute, onNavigate }: StudyMateChatbotP
       const response = await fetch('/api/assistant/widget', {
         method: 'POST',
         headers,
+        credentials: 'same-origin',
+        signal: controller.signal,
         body: JSON.stringify({
           message: trimmed,
           history: historyForRequest,
@@ -204,25 +217,68 @@ export function StudyMateChatbot({ currentRoute, onNavigate }: StudyMateChatbotP
         }),
       });
 
+      const contentType = response.headers.get('content-type') || '';
+      const isJsonResponse = contentType.includes('application/json');
+
       let data: {
         reply?: string;
         error?: string;
+        code?: string;
         timestamp?: string;
         suggestedAction?: { route: string; label: string } | null;
       } | null = null;
 
-      try {
-        data = await response.json();
-      } catch {
-        // Non-JSON response
+      if (isJsonResponse) {
+        try {
+          data = await response.json();
+        } catch {
+          data = null;
+        }
       }
 
-      if (!response.ok || !data?.reply) {
+      if (!response.ok) {
+        if (data?.error) {
+          throw new Error(data.error);
+        }
+        if (response.status === 429) {
+          throw new Error(
+            'Gemini API quota or rate limit reached. Please wait a moment and try again.'
+          );
+        }
+        if (response.status === 503) {
+          throw new Error(
+            'AI service configuration is unavailable. Please verify GEMINI_API_KEY in Settings > Secrets.'
+          );
+        }
+        if (response.status === 504) {
+          throw new Error(
+            'The request timed out while waiting for Gemini AI. Please try again.'
+          );
+        }
+        if (response.status === 502) {
+          throw new Error(
+            'Unable to connect to the Gemini AI service right now. Please try again shortly.'
+          );
+        }
+        if (response.status === 404 || response.status === 405) {
+          throw new Error(
+            `Chatbot backend endpoint is unavailable (HTTP ${response.status}). Please ensure the API server is running.`
+          );
+        }
         throw new Error(
-          data?.error ||
-            (response.status === 429
-              ? 'Too many requests right now. Please wait a moment and try again.'
-              : 'Unable to reach AI StudyMate Assistant. Please try again.')
+          `Server error while contacting AI StudyMate Assistant (HTTP ${response.status}). Please try again.`
+        );
+      }
+
+      if (!isJsonResponse || !data) {
+        throw new Error(
+          'Received an unexpected non-JSON response from the server. Please refresh the page or verify the backend API is running.'
+        );
+      }
+
+      if (!data.reply || !data.reply.trim()) {
+        throw new Error(
+          'AI StudyMate Assistant returned an empty response. Please try asking again.'
         );
       }
 
@@ -246,13 +302,20 @@ export function StudyMateChatbot({ currentRoute, onNavigate }: StudyMateChatbotP
 
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Something went wrong while contacting AI StudyMate Assistant.';
+      let message = 'Something went wrong while contacting AI StudyMate Assistant.';
+      if (err instanceof Error && err.name === 'AbortError') {
+        message =
+          'Request timed out after 35 seconds while waiting for Gemini AI. Please try again.';
+      } else if (err instanceof TypeError) {
+        message =
+          'Network connection failed. Please check your internet connection and try again.';
+      } else if (err instanceof Error && err.message) {
+        message = err.message;
+      }
       setErrorMsg(message);
       setLastFailedPrompt(trimmed);
     } finally {
+      window.clearTimeout(timeoutId);
       setIsSending(false);
     }
   };

@@ -110,6 +110,10 @@ function getErrorStatus(error: unknown): number {
   return error instanceof GeminiServiceError ? error.statusCode : 500;
 }
 
+function getErrorCode(error: unknown): string {
+  return error instanceof GeminiServiceError ? error.code : 'SERVER_ERROR';
+}
+
 const MAX_PDF_BYTES = 20 * 1024 * 1024; // 20 MB
 
 const upload = multer({
@@ -1467,7 +1471,7 @@ const widgetChatSchema = z.object({
     .array(
       z.object({
         role: z.enum(['user', 'assistant']),
-        content: z.string().trim().min(1).max(2500),
+        content: z.string().trim().min(1).max(6000),
       })
     )
     .max(10)
@@ -1598,11 +1602,20 @@ app.post(
         error:
           error instanceof Error
             ? error.message
-            : 'Unable to reach AI StudyMate Assistant right now. Please try again.',
+            : 'An unexpected server error occurred while reaching AI StudyMate Assistant.',
+        code: getErrorCode(error),
       });
     }
   }
 );
+
+// Always return JSON for unmatched /api/* routes instead of empty or HTML fallback responses
+app.all('/api/*', (_req: Request, res: Response) => {
+  res.status(404).json({
+    error: 'API endpoint not found.',
+    code: 'NOT_FOUND',
+  });
+});
 
 // Express error handler (Multer limits, malformed JSON, etc.)
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

@@ -1,13 +1,20 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { z } from 'zod';
 
-const MODEL_NAME = 'gemini-4-hydrogen';
+const PRIMARY_MODEL = 'gemini-4-hydrogen';
+const FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+const DEFAULT_TIMEOUT_MS = 30_000;
+const PDF_TIMEOUT_MS = 45_000;
+
+let primaryQuotaCooldownUntil = 0;
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error(
-      'GEMINI_API_KEY is not configured on the server. Please add it in Settings > Secrets.'
+    throw new GeminiServiceError(
+      'GEMINI_API_KEY is not configured on the server. Please add it in Settings > Secrets.',
+      503,
+      'API_CONFIG_ERROR'
     );
   }
 
@@ -21,18 +28,55 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
+function getRawErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isQuotaError(error: unknown): boolean {
+  const raw = getRawErrorMessage(error);
+  return (
+    raw.includes('RESOURCE_EXHAUSTED') ||
+    raw.includes('"code":429') ||
+    raw.includes('429') ||
+    raw.toLowerCase().includes('quota exceeded')
+  );
+}
+
+function isModelNotFoundError(error: unknown): boolean {
+  const raw = getRawErrorMessage(error);
+  return raw.includes('NOT_FOUND') || raw.includes('"code":404');
+}
+
 function isRetryableGeminiError(error: unknown): boolean {
-  const raw = error instanceof Error ? error.message : String(error);
+  const raw = getRawErrorMessage(error);
   return (
     raw.includes('503') ||
     raw.includes('UNAVAILABLE') ||
     raw.includes('DEADLINE_EXCEEDED') ||
     raw.includes('ECONNRESET') ||
-    raw.includes('ETIMEDOUT')
+    raw.includes('ECONNREFUSED') ||
+    raw.includes('ETIMEDOUT') ||
+    raw.includes('fetch failed')
   );
 }
 
-async function withRetry<T>(operation: () => Promise<T>, maxRetries = 2): Promise<T> {
+async function withTimeout<T>(operation: () => Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation(),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`GEMINI_TIMEOUT: Request exceeded ${Math.round(timeoutMs / 1000)}s.`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function withRetry<T>(operation: () => Promise<T>, maxRetries = 1): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
@@ -50,10 +94,112 @@ async function withRetry<T>(operation: () => Promise<T>, maxRetries = 2): Promis
   throw lastError;
 }
 
+type GenerateContentInput = Omit<
+  Parameters<GoogleGenAI['models']['generateContent']>[0],
+  'model'
+>;
+
+async function generateContentWithFallback(
+  ai: GoogleGenAI,
+  request: GenerateContentInput,
+  timeoutMs = DEFAULT_TIMEOUT_MS
+) {
+  const now = Date.now();
+  const modelOrder =
+    now < primaryQuotaCooldownUntil
+      ? [FALLBACK_MODEL, PRIMARY_MODEL]
+      : [PRIMARY_MODEL, FALLBACK_MODEL];
+
+  let lastError: unknown;
+
+  for (let i = 0; i < modelOrder.length; i++) {
+    const model = modelOrder[i];
+    try {
+      return await withRetry(
+        () =>
+          withTimeout(
+            () =>
+              ai.models.generateContent({
+                ...request,
+                model,
+              }),
+            timeoutMs
+          ),
+        1
+      );
+    } catch (error) {
+      lastError = error;
+      const quotaHit = isQuotaError(error);
+      if (quotaHit && model === PRIMARY_MODEL) {
+        primaryQuotaCooldownUntil = Date.now() + 10 * 60 * 1000;
+      }
+
+      const canFallback =
+        i < modelOrder.length - 1 &&
+        (quotaHit || isRetryableGeminiError(error) || isModelNotFoundError(error));
+
+      if (canFallback) {
+        console.warn(
+          `Gemini model "${model}" unavailable (${quotaHit ? 'quota limit' : 'transient error'}); falling back to "${modelOrder[i + 1]}".`
+        );
+        continue;
+      }
+
+      throw error;
+    }
+  }
+
+  throw lastError;
+}
+
+function buildConversationContents(
+  history: Array<{ role: 'user' | 'assistant'; content: string }>,
+  currentMessage: string,
+  maxTurns: number
+): Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> {
+  const normalized: Array<{ role: 'user' | 'model'; text: string }> = [];
+
+  for (const item of history.slice(-maxTurns)) {
+    const text = item.content.trim();
+    if (!text) continue;
+    const role: 'user' | 'model' = item.role === 'assistant' ? 'model' : 'user';
+    if (normalized.length === 0 && role === 'model') {
+      continue;
+    }
+    const prev = normalized[normalized.length - 1];
+    if (prev && prev.role === role) {
+      if (prev.text !== text) {
+        prev.text = `${prev.text}\n\n${text}`;
+      }
+    } else {
+      normalized.push({ role, text });
+    }
+  }
+
+  const trimmedCurrent = currentMessage.trim();
+  const last = normalized[normalized.length - 1];
+  if (last && last.role === 'user') {
+    if (last.text !== trimmedCurrent) {
+      last.text = `${last.text}\n\n${trimmedCurrent}`;
+    }
+  } else {
+    normalized.push({ role: 'user', text: trimmedCurrent });
+  }
+
+  return normalized.map((entry) => ({
+    role: entry.role,
+    parts: [{ text: entry.text }],
+  }));
+}
+
 function safeParseJson<T>(rawText: string | undefined, schema: z.ZodType<T>, label: string): T {
   const trimmed = (rawText ?? '').trim();
   if (!trimmed) {
-    throw new Error(`Gemini AI returned an empty ${label} response. Please try again.`);
+    throw new GeminiServiceError(
+      `Gemini AI returned an empty ${label} response. Please try again.`,
+      502,
+      'EMPTY_RESPONSE'
+    );
   }
 
   // Strip accidental markdown code fences if present
@@ -66,51 +212,124 @@ function safeParseJson<T>(rawText: string | undefined, schema: z.ZodType<T>, lab
   try {
     parsed = JSON.parse(cleaned);
   } catch {
-    throw new Error(`Gemini AI returned malformed JSON for ${label}. Please try again.`);
+    throw new GeminiServiceError(
+      `Gemini AI returned malformed JSON for ${label}. Please try again.`,
+      502,
+      'EMPTY_RESPONSE'
+    );
   }
 
   const validated = schema.safeParse(parsed);
   if (!validated.success) {
     console.error(`Gemini ${label} schema validation failed:`, validated.error.flatten());
-    throw new Error(`Gemini AI returned an incomplete ${label} structure. Please try again.`);
+    throw new GeminiServiceError(
+      `Gemini AI returned an incomplete ${label} structure. Please try again.`,
+      502,
+      'EMPTY_RESPONSE'
+    );
   }
 
   return validated.data;
 }
 
+export type GeminiErrorCode =
+  | 'API_CONFIG_ERROR'
+  | 'API_QUOTA_EXCEEDED'
+  | 'API_TIMEOUT'
+  | 'API_CONNECTION_ERROR'
+  | 'INVALID_MODEL'
+  | 'EMPTY_RESPONSE'
+  | 'SERVER_ERROR';
+
 export class GeminiServiceError extends Error {
   statusCode: number;
+  code: GeminiErrorCode;
 
-  constructor(message: string, statusCode = 500) {
+  constructor(message: string, statusCode = 500, code: GeminiErrorCode = 'SERVER_ERROR') {
     super(message);
     this.name = 'GeminiServiceError';
     this.statusCode = statusCode;
+    this.code = code;
   }
 }
 
 function normalizeGeminiError(error: unknown, fallbackMessage: string): GeminiServiceError {
-  const raw = error instanceof Error ? error.message : String(error);
+  if (error instanceof GeminiServiceError) {
+    return error;
+  }
+
+  const raw = getRawErrorMessage(error);
   console.error('Gemini API error:', error);
 
   if (raw.includes('GEMINI_API_KEY')) {
-    return new GeminiServiceError(raw, 503);
+    return new GeminiServiceError(raw, 503, 'API_CONFIG_ERROR');
   }
-  if (raw.includes('malformed JSON') || raw.includes('incomplete') || raw.includes('empty')) {
-    return new GeminiServiceError(raw, 502);
-  }
-  if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED') || raw.includes('403')) {
+  if (
+    raw.includes('API_KEY_INVALID') ||
+    raw.includes('PERMISSION_DENIED') ||
+    raw.includes('UNAUTHENTICATED') ||
+    raw.includes('"code":403') ||
+    raw.includes('"code":401')
+  ) {
     return new GeminiServiceError(
       'Gemini API authentication failed. Please check your GEMINI_API_KEY in Settings > Secrets.',
-      503
+      503,
+      'API_CONFIG_ERROR'
     );
   }
-  if (raw.includes('RESOURCE_EXHAUSTED') || raw.includes('429')) {
+  if (isQuotaError(error)) {
     return new GeminiServiceError(
-      'Gemini API rate limit reached. Please wait a moment and try again.',
-      429
+      'Gemini API free-tier quota limit reached. Please try again later or select a billing-enabled API key in Settings > Secrets.',
+      429,
+      'API_QUOTA_EXCEEDED'
     );
   }
-  return new GeminiServiceError(fallbackMessage, 500);
+  if (
+    raw.includes('GEMINI_TIMEOUT') ||
+    raw.includes('DEADLINE_EXCEEDED') ||
+    raw.includes('ETIMEDOUT') ||
+    raw.includes('AbortError')
+  ) {
+    return new GeminiServiceError(
+      'The AI request timed out while waiting for Gemini. Please try again.',
+      504,
+      'API_TIMEOUT'
+    );
+  }
+  if (isModelNotFoundError(error)) {
+    return new GeminiServiceError(
+      'The configured Gemini AI model is currently unavailable. Please try again shortly.',
+      502,
+      'INVALID_MODEL'
+    );
+  }
+  if (
+    raw.includes('fetch failed') ||
+    raw.includes('ECONNREFUSED') ||
+    raw.includes('ENOTFOUND') ||
+    raw.includes('ECONNRESET') ||
+    raw.includes('UNAVAILABLE') ||
+    raw.includes('"code":503')
+  ) {
+    return new GeminiServiceError(
+      'Unable to connect to the Gemini AI service right now. Please try again in a moment.',
+      502,
+      'API_CONNECTION_ERROR'
+    );
+  }
+  if (
+    raw.includes('malformed JSON') ||
+    raw.includes('incomplete') ||
+    raw.includes('empty') ||
+    raw.includes('SAFETY')
+  ) {
+    return new GeminiServiceError(
+      'Gemini AI returned an empty or blocked response. Please try rephrasing your question.',
+      502,
+      'EMPTY_RESPONSE'
+    );
+  }
+  return new GeminiServiceError(fallbackMessage, 500, 'SERVER_ERROR');
 }
 
 /* ==================== 1. PDF SUMMARIZATION & EXAM NOTES ==================== */
@@ -184,9 +403,9 @@ ${
       });
     }
 
-    const response = await withRetry(() =>
-      ai.models.generateContent({
-        model: MODEL_NAME,
+    const response = await generateContentWithFallback(
+      ai,
+      {
         contents: { parts },
         config: {
           responseMimeType: 'application/json',
@@ -215,7 +434,8 @@ ${
             required: ['summary', 'keyConcepts', 'examNotes', 'topicsAndDefinitions'],
           },
         },
-      })
+      },
+      PDF_TIMEOUT_MS
     );
 
     const validated = safeParseJson(response.text, pdfAnalysisSchema, 'PDF analysis');
@@ -268,31 +488,22 @@ Prioritize answering from this document when relevant, and cite concepts from it
 - Format your response cleanly with Markdown headings, numbered steps, code blocks (when relevant), and concise bullet takeaways.
 - ${langInstruction}${docSection}`;
 
-    const recentHistory = params.history.slice(-12);
-    const contents = [
-      ...recentHistory.map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }],
-      })),
-      {
-        role: 'user',
-        parts: [{ text: params.message }],
-      },
-    ];
+    const contents = buildConversationContents(params.history, params.message, 12);
 
-    const response = await withRetry(() =>
-      ai.models.generateContent({
-        model: MODEL_NAME,
-        contents,
-        config: {
-          systemInstruction,
-        },
-      })
-    );
+    const response = await generateContentWithFallback(ai, {
+      contents,
+      config: {
+        systemInstruction,
+      },
+    });
 
     const text = response.text?.trim();
     if (!text) {
-      throw new Error('AI StudyMate returned an empty response. Please try asking again.');
+      throw new GeminiServiceError(
+        'AI StudyMate returned an empty response. Please try asking again.',
+        502,
+        'EMPTY_RESPONSE'
+      );
     }
     return text;
   } catch (error) {
@@ -344,43 +555,40 @@ Return structured JSON with:
 - "keyTakeaways": Array of 3 to 5 crisp exam-ready takeaways
 - "commonMistakes": Array of 2 to 4 common student misconceptions to avoid${docBlock}`;
 
-    const response = await withRetry(() =>
-      ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              topic: { type: Type.STRING },
-              simpleOverview: { type: Type.STRING },
-              stepByStepExplanation: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              workedExample: { type: Type.STRING },
-              keyTakeaways: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              commonMistakes: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
+    const response = await generateContentWithFallback(ai, {
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            topic: { type: Type.STRING },
+            simpleOverview: { type: Type.STRING },
+            stepByStepExplanation: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
             },
-            required: [
-              'topic',
-              'simpleOverview',
-              'stepByStepExplanation',
-              'workedExample',
-              'keyTakeaways',
-              'commonMistakes',
-            ],
+            workedExample: { type: Type.STRING },
+            keyTakeaways: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            commonMistakes: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
           },
+          required: [
+            'topic',
+            'simpleOverview',
+            'stepByStepExplanation',
+            'workedExample',
+            'keyTakeaways',
+            'commonMistakes',
+          ],
         },
-      })
-    );
+      },
+    });
 
     const validated = safeParseJson(response.text, topicExplanationSchema, 'topic explanation');
     return {
@@ -449,39 +657,36 @@ ${langInstruction}
 
 ${sourceBlock}`;
 
-    const response = await withRetry(() =>
-      ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING },
-              questions: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    question: { type: Type.STRING },
-                    options: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
-                    },
-                    correctIndex: { type: Type.INTEGER },
-                    explanation: { type: Type.STRING },
-                    topicTag: { type: Type.STRING },
+    const response = await generateContentWithFallback(ai, {
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING },
+            questions: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  question: { type: Type.STRING },
+                  options: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
                   },
-                  required: ['question', 'options', 'correctIndex', 'explanation', 'topicTag'],
+                  correctIndex: { type: Type.INTEGER },
+                  explanation: { type: Type.STRING },
+                  topicTag: { type: Type.STRING },
                 },
+                required: ['question', 'options', 'correctIndex', 'explanation', 'topicTag'],
               },
             },
-            required: ['title', 'questions'],
           },
+          required: ['title', 'questions'],
         },
-      })
-    );
+      },
+    });
 
     const parsed = safeParseJson(response.text, quizResponseSchema, 'quiz');
     const validQuestions = parsed.questions.slice(0, params.count);
@@ -535,33 +740,30 @@ ${langInstruction}
 
 ${sourceBlock}`;
 
-    const response = await withRetry(() =>
-      ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              deckTitle: { type: Type.STRING },
-              cards: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    front: { type: Type.STRING },
-                    back: { type: Type.STRING },
-                  },
-                  required: ['front', 'back'],
+    const response = await generateContentWithFallback(ai, {
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            deckTitle: { type: Type.STRING },
+            cards: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  front: { type: Type.STRING },
+                  back: { type: Type.STRING },
                 },
+                required: ['front', 'back'],
               },
             },
-            required: ['deckTitle', 'cards'],
           },
+          required: ['deckTitle', 'cards'],
         },
-      })
-    );
+      },
+    });
 
     const parsed = safeParseJson(response.text, flashcardsResponseSchema, 'flashcards');
     const validCards = parsed.cards
@@ -630,43 +832,40 @@ Each task must have:
 - "estimatedMinutes": Integer between 20 and ${Math.max(30, Math.min(180, params.dailyGoalMinutes))}
 - "priority": "low" | "medium" | "high"`;
 
-    const response = await withRetry(() =>
-      ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              tasks: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    subject: { type: Type.STRING },
-                    topic: { type: Type.STRING },
-                    description: { type: Type.STRING },
-                    dueDate: { type: Type.STRING },
-                    estimatedMinutes: { type: Type.INTEGER },
-                    priority: { type: Type.STRING },
-                  },
-                  required: [
-                    'subject',
-                    'topic',
-                    'description',
-                    'dueDate',
-                    'estimatedMinutes',
-                    'priority',
-                  ],
+    const response = await generateContentWithFallback(ai, {
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            tasks: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  subject: { type: Type.STRING },
+                  topic: { type: Type.STRING },
+                  description: { type: Type.STRING },
+                  dueDate: { type: Type.STRING },
+                  estimatedMinutes: { type: Type.INTEGER },
+                  priority: { type: Type.STRING },
                 },
+                required: [
+                  'subject',
+                  'topic',
+                  'description',
+                  'dueDate',
+                  'estimatedMinutes',
+                  'priority',
+                ],
               },
             },
-            required: ['tasks'],
           },
+          required: ['tasks'],
         },
-      })
-    );
+      },
+    });
 
     const parsed = safeParseJson(response.text, studyPlanResponseSchema, 'study plan');
     const validTasks = parsed.tasks.map((t) => ({
@@ -791,33 +990,21 @@ LANGUAGE & STYLE RULES:
 ${routeNote}
 ${personalizedBlock}`;
 
-    const recentHistory = params.history.slice(-10);
-    const contents = [
-      ...recentHistory.map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }],
-      })),
-      {
-        role: 'user',
-        parts: [{ text: params.message }],
-      },
-    ];
+    const contents = buildConversationContents(params.history, params.message, 10);
 
-    const response = await withRetry(() =>
-      ai.models.generateContent({
-        model: MODEL_NAME,
-        contents,
-        config: {
-          systemInstruction,
-        },
-      })
-    );
+    const response = await generateContentWithFallback(ai, {
+      contents,
+      config: {
+        systemInstruction,
+      },
+    });
 
     const text = response.text?.trim();
     if (!text) {
       throw new GeminiServiceError(
         'AI StudyMate Assistant returned an empty reply. Please try again.',
-        502
+        502,
+        'EMPTY_RESPONSE'
       );
     }
 
