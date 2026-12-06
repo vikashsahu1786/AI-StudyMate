@@ -1,0 +1,6 @@
+{
+  "name": "AI StudyMate",
+  "description": "AI-powered educational learning platform with smart PDF analysis, academic AI assistant, adaptive quiz generation, flashcards, study planning, and real-time progress analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

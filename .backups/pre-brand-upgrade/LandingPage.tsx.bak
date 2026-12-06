@@ -1,0 +1,1045 @@
+import React, { useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BarChart3,
+  BookOpen,
+  Brain,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardCheck,
+  Compass,
+  FileSearch,
+  FileText,
+  GraduationCap,
+  HelpCircle,
+  Layers,
+  LayoutGrid,
+  LogIn,
+  Mail,
+  MapPin,
+  Menu,
+  MessageSquareText,
+  Sparkles,
+  Target,
+  UploadCloud,
+  X,
+  Zap,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext.tsx';
+import type { AppRoute } from '../types/index.ts';
+
+interface LandingPageProps {
+  onNavigate: (route: AppRoute) => void;
+}
+
+const HERO_ILLUSTRATION = '/src/assets/images/hero_ai_learning_companion_1796482441659.jpg';
+const WORKSPACE_IMAGE = '/src/assets/images/hero_study_workspace_1796479560508.jpg';
+const AVATAR_VIKASH = '/src/assets/images/avatar_vikash_1796479562025.jpg';
+const AVATAR_VINEET = '/src/assets/images/avatar_vineet_1796479562896.jpg';
+
+function ResilientImage({
+  src,
+  alt,
+  className,
+  fallbackTitle,
+  fallbackIcon: FallbackIcon = GraduationCap,
+  loading = 'lazy',
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  fallbackTitle: string;
+  fallbackIcon?: React.ComponentType<{ className?: string }>;
+  loading?: 'eager' | 'lazy';
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div
+        className={`w-full h-full bg-gradient-to-br from-blue-50 via-indigo-50/70 to-violet-50 flex flex-col items-center justify-center p-6 text-center ${className ?? ''}`}
+      >
+        <FallbackIcon className="h-10 w-10 text-indigo-600 mb-2.5" />
+        <p className="text-sm font-semibold text-slate-800">{fallbackTitle}</p>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading={loading}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  );
+}
+
+function TeamAvatar({
+  src,
+  name,
+  initials,
+}: {
+  src: string;
+  name: string;
+  initials: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div className="h-24 w-24 rounded-full bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white font-display text-2xl font-bold flex items-center justify-center shrink-0 ring-4 ring-indigo-50 shadow-sm">
+        {initials}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={`${name} — Team Vikash`}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="h-24 w-24 rounded-full object-cover object-top ring-4 ring-indigo-50 border border-indigo-200/70 shadow-sm shrink-0"
+    />
+  );
+}
+
+interface FeatureCardItem {
+  title: string;
+  description: string;
+  detail: string;
+  route: AppRoute;
+  ctaLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+  iconSurface: string;
+  spanClass: string;
+}
+
+const CORE_FEATURES: FeatureCardItem[] = [
+  {
+    title: 'AI Chat',
+    description: 'Ask questions and get step-by-step explanations.',
+    detail:
+      'Solve academic doubts in simple language, explore derivations with real examples, and ground answers in your uploaded documents.',
+    route: '/assistant',
+    ctaLabel: 'Open AI Chat',
+    icon: MessageSquareText,
+    iconSurface: 'bg-blue-50 text-blue-600',
+    spanClass: 'sm:col-span-1 lg:col-span-3',
+  },
+  {
+    title: 'PDF Analyzer',
+    description: 'Upload and analyze study documents.',
+    detail:
+      'Upload lecture slides, lab manuals, or textbook chapters up to 20 MB to extract clean text, structured concepts, and key definitions automatically.',
+    route: '/pdf-analyzer',
+    ctaLabel: 'Open PDF Analyzer',
+    icon: FileSearch,
+    iconSurface: 'bg-violet-50 text-violet-600',
+    spanClass: 'sm:col-span-1 lg:col-span-3',
+  },
+  {
+    title: 'Smart Summaries',
+    description: 'Generate clear exam-oriented notes.',
+    detail:
+      'Turn lengthy chapters into organized revision summaries, core formulas, and high-yield exam takeaways ready for review.',
+    route: '/pdf-analyzer',
+    ctaLabel: 'Generate Notes',
+    icon: FileText,
+    iconSurface: 'bg-indigo-50 text-indigo-600',
+    spanClass: 'sm:col-span-1 lg:col-span-2',
+  },
+  {
+    title: 'Quiz Generator',
+    description: 'Practice intelligent topic-based quizzes.',
+    detail:
+      'Create Easy, Medium, and Hard MCQs from topics or PDFs with automatic grading and answer explanations.',
+    route: '/quizzes',
+    ctaLabel: 'Start a Quiz',
+    icon: HelpCircle,
+    iconSurface: 'bg-blue-50 text-blue-600',
+    spanClass: 'sm:col-span-1 lg:col-span-2',
+  },
+  {
+    title: 'Flashcards',
+    description: 'Revise important concepts quickly.',
+    detail:
+      'Study with interactive 3D flip cards and mark concepts as Learned or Needs Revision for focused active recall.',
+    route: '/flashcards',
+    ctaLabel: 'Practice Flashcards',
+    icon: Layers,
+    iconSurface: 'bg-violet-50 text-violet-600',
+    spanClass: 'sm:col-span-1 lg:col-span-2',
+  },
+  {
+    title: 'Study Planner',
+    description: 'Organize your daily study schedule.',
+    detail:
+      'Add subjects, set exam deadlines, define daily hour targets, and generate balanced AI-assisted study tasks.',
+    route: '/planner',
+    ctaLabel: 'Open Study Planner',
+    icon: CalendarClock,
+    iconSurface: 'bg-indigo-50 text-indigo-600',
+    spanClass: 'sm:col-span-1 lg:col-span-3',
+  },
+  {
+    title: 'Progress Dashboard',
+    description: 'Track your learning progress.',
+    detail:
+      'Monitor quiz score trends, logged study time, flashcard mastery, and weak-topic diagnostics in one unified view.',
+    route: '/progress',
+    ctaLabel: 'View Progress',
+    icon: BarChart3,
+    iconSurface: 'bg-sky-50 text-sky-600',
+    spanClass: 'sm:col-span-2 lg:col-span-3',
+  },
+];
+
+const WORKFLOW_STEPS: Array<{
+  number: string;
+  title: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  {
+    number: '01',
+    title: 'Upload',
+    description: 'Upload your PDF or enter a study topic.',
+    icon: UploadCloud,
+  },
+  {
+    number: '02',
+    title: 'Analyze',
+    description: 'AI understands your study material.',
+    icon: Brain,
+  },
+  {
+    number: '03',
+    title: 'Learn',
+    description: 'Get summaries and personalized explanations.',
+    icon: BookOpen,
+  },
+  {
+    number: '04',
+    title: 'Practice',
+    description: 'Generate quizzes and flashcards.',
+    icon: ClipboardCheck,
+  },
+];
+
+// Unified Benefits + Why Choose AI StudyMate (merged cleanly with zero repetition)
+const WHY_CHOOSE_BENEFITS: Array<{
+  title: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+  accentClass: string;
+}> = [
+  {
+    title: 'Smarter, Personalized Learning',
+    description:
+      'Break down complex university topics with AI explanations, quiz difficulty tiers, and schedules tailored to your syllabus and weak areas.',
+    icon: Brain,
+    accentClass: 'bg-blue-50 text-blue-600',
+  },
+  {
+    title: 'Faster Exam Revision',
+    description:
+      'Condense dense textbooks and lecture PDFs into concise exam notes, key definitions, and graded practice sets in minutes.',
+    icon: Zap,
+    accentClass: 'bg-violet-50 text-violet-600',
+  },
+  {
+    title: 'All-in-One Learning Platform',
+    description:
+      'Keep your uploaded PDFs, AI chat history, summaries, flashcards, planner, and progress analytics unified in one private workspace.',
+    icon: LayoutGrid,
+    accentClass: 'bg-indigo-50 text-indigo-600',
+  },
+  {
+    title: 'AI-Powered PDF Assistance',
+    description:
+      'Chat directly with your saved documents to verify concepts, trace formulas, and clear doubts without switching tabs.',
+    icon: Sparkles,
+    accentClass: 'bg-sky-50 text-sky-600',
+  },
+  {
+    title: 'Smart Active-Recall Tools',
+    description:
+      'Reinforce retention with 3D flip flashcards and targeted revision tracking so high-priority topics stay sharp.',
+    icon: Target,
+    accentClass: 'bg-violet-50 text-violet-600',
+  },
+  {
+    title: 'Student-Focused Interface',
+    description:
+      'Clean, distraction-free navigation built for real semester deadlines across Android phones, tablets, and laptops.',
+    icon: Compass,
+    accentClass: 'bg-blue-50 text-blue-600',
+  },
+];
+
+const TEAM_MEMBERS = [
+  {
+    name: 'Vikash Sahu',
+    role: 'Team Leader',
+    focus: 'Full-Stack Architecture, Database Design & AI Integration',
+    institution: 'Bansal Institute of Science & Technology, Bhopal',
+    avatar: AVATAR_VIKASH,
+    initials: 'VS',
+  },
+  {
+    name: 'Vineet Vishwakarma',
+    role: 'Team Member',
+    focus: 'Frontend Experience, UI Systems & Product Engineering',
+    institution: 'Bansal Institute of Science & Technology, Bhopal',
+    avatar: AVATAR_VINEET,
+    initials: 'VV',
+  },
+];
+
+export function LandingPage({ onNavigate }: LandingPageProps) {
+  const { user } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const scrollToSection = (sectionId: string) => {
+    setMobileMenuOpen(false);
+    if (sectionId === 'home') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const target = document.getElementById(sectionId);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  const openAppRoute = (route: AppRoute) => {
+    setMobileMenuOpen(false);
+    if (route === '/login' || route === '/signup' || route === '/') {
+      onNavigate(route);
+      return;
+    }
+    onNavigate(user ? route : '/login');
+  };
+
+  const openGetStarted = () => {
+    setMobileMenuOpen(false);
+    onNavigate(user ? '/dashboard' : '/signup');
+  };
+
+  return (
+    <div className="min-h-screen bg-white text-slate-900 relative overflow-x-clip selection:bg-indigo-100 selection:text-indigo-900">
+      {/* 1. MODERN STICKY NAVIGATION BAR */}
+      <header className="sticky top-0 z-50 bg-white/85 backdrop-blur-md border-b border-slate-200/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          {/* Zone 1: Clean Single-Line Brand Lockup */}
+          <button
+            type="button"
+            onClick={() => scrollToSection('home')}
+            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-600/20 shrink-0">
+              <GraduationCap className="h-5 w-5" />
+            </span>
+            <span className="font-display text-lg font-bold tracking-tight text-slate-900">
+              AI StudyMate
+            </span>
+          </button>
+
+          {/* Zone 2: Concise Functional Navigation Links */}
+          <nav
+            className="hidden lg:flex items-center gap-7 text-sm font-medium text-slate-600"
+            aria-label="Primary navigation"
+          >
+            <button
+              type="button"
+              onClick={() => scrollToSection('home')}
+              className="hover:text-indigo-600 transition-colors duration-150 whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-indigo-600/40"
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('features')}
+              className="hover:text-indigo-600 transition-colors duration-150 whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-indigo-600/40"
+            >
+              Features
+            </button>
+            <button
+              type="button"
+              onClick={() => openAppRoute('/assistant')}
+              className="hover:text-indigo-600 transition-colors duration-150 whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-indigo-600/40"
+            >
+              AI Assistant
+            </button>
+            <button
+              type="button"
+              onClick={() => openAppRoute('/pdf-analyzer')}
+              className="hover:text-indigo-600 transition-colors duration-150 whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-indigo-600/40"
+            >
+              PDF Analyzer
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('about-team')}
+              className="hover:text-indigo-600 transition-colors duration-150 whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-indigo-600/40"
+            >
+              About Us
+            </button>
+          </nav>
+
+          {/* Zone 3: Visible Login Button + Primary Get Started CTA */}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => openAppRoute(user ? '/dashboard' : '/login')}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 text-sm font-semibold text-slate-800 bg-white border border-slate-200/90 hover:border-indigo-300 hover:text-indigo-700 hover:bg-indigo-50/40 rounded-xl transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              <LogIn className="h-4 w-4 text-indigo-600" />
+              <span>{user ? 'Dashboard' : 'Login'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={openGetStarted}
+              className="hidden sm:inline-flex items-center justify-center px-5 py-2 text-sm font-semibold text-white rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:brightness-105 shadow-sm shadow-indigo-600/25 transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              Get Started
+            </button>
+
+            {/* Mobile Menu Trigger (>= 44px touch target) */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="lg:hidden h-11 w-11 inline-flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 transition-colors"
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileMenuOpen}
+            >
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Navigation Drawer */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden border-t border-slate-200/80 bg-white/95 backdrop-blur-md px-4 py-4 space-y-1">
+            <button
+              type="button"
+              onClick={() => scrollToSection('home')}
+              className="flex w-full items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600"
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('features')}
+              className="flex w-full items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600"
+            >
+              Features
+            </button>
+            <button
+              type="button"
+              onClick={() => openAppRoute('/assistant')}
+              className="flex w-full items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600"
+            >
+              AI Assistant
+            </button>
+            <button
+              type="button"
+              onClick={() => openAppRoute('/pdf-analyzer')}
+              className="flex w-full items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600"
+            >
+              PDF Analyzer
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('about-team')}
+              className="flex w-full items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600"
+            >
+              About Us
+            </button>
+
+            <div className="pt-3 mt-2 border-t border-slate-100 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => openAppRoute(user ? '/dashboard' : '/login')}
+                className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors"
+              >
+                {user ? 'Dashboard' : 'Login'}
+              </button>
+              <button
+                type="button"
+                onClick={openGetStarted}
+                className="min-h-[44px] px-4 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-sm font-semibold text-white shadow-sm"
+              >
+                Get Started
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main>
+        {/* 2. ENHANCED HERO SECTION WITH RICH MESH GRADIENTS & SMOOTH ANIMATIONS */}
+        <section
+          id="home"
+          className="relative overflow-hidden pt-12 pb-20 sm:pt-18 sm:pb-24 lg:pt-22 lg:pb-28 bg-gradient-to-br from-blue-50/90 via-white to-violet-50/90 border-b border-slate-200/70"
+        >
+          {/* Animated Ambient Gradient Aurora Orbs */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div className="animate-hero-orb absolute -top-32 -left-24 h-[440px] w-[440px] rounded-full bg-gradient-to-br from-blue-500/25 via-indigo-500/20 to-sky-400/20 blur-3xl" />
+            <div className="animate-hero-orb-reverse absolute -top-20 right-[-8%] h-[480px] w-[480px] rounded-full bg-gradient-to-bl from-violet-500/25 via-purple-500/20 to-indigo-400/20 blur-3xl" />
+            <div className="animate-hero-orb absolute -bottom-36 left-1/3 h-[380px] w-[560px] rounded-full bg-gradient-to-tr from-sky-400/18 via-blue-500/15 to-violet-500/20 blur-3xl" />
+          </div>
+
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              {/* Left Column: Staggered Editorial Headline & Primary Actions */}
+              <div className="lg:col-span-6">
+                <motion.p
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                  className="text-sm font-semibold text-indigo-700 tracking-tight mb-4"
+                >
+                  AI StudyMate · Learn Smarter. Study Faster. Achieve More.
+                </motion.p>
+
+                <motion.h1
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+                  className="font-display text-[clamp(2.25rem,4.2vw,3.75rem)] font-extrabold tracking-tight leading-[1.08] text-slate-900"
+                >
+                  Your Personal{' '}
+                  <span className="animate-hero-gradient bg-gradient-to-r from-blue-600 via-indigo-600 via-50% to-violet-600 bg-clip-text text-transparent">
+                    AI-Powered Learning
+                  </span>{' '}
+                  Companion
+                </motion.h1>
+
+                <motion.p
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+                  className="mt-5 font-display text-lg sm:text-xl font-semibold text-slate-800 tracking-tight"
+                >
+                  Learn Smarter. Understand Better. Achieve More.
+                </motion.p>
+
+                <motion.p
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  className="mt-4 text-base sm:text-[17px] text-slate-600 leading-relaxed max-w-xl"
+                >
+                  Transform the way you study with AI-powered PDF analysis, intelligent quizzes,
+                  personalized learning assistance, smart flashcards, and study planning.
+                </motion.p>
+
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                  className="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5"
+                >
+                  <motion.button
+                    type="button"
+                    whileHover={{ y: -2, scale: 1.01 }}
+                    whileTap={{ scale: 0.99 }}
+                    onClick={openGetStarted}
+                    className="animate-hero-gradient inline-flex items-center justify-center gap-2 min-h-[48px] px-7 py-3 rounded-xl text-sm sm:text-base font-semibold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 shadow-lg shadow-indigo-600/30 hover:shadow-xl hover:shadow-indigo-600/35 transition-shadow duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  >
+                    <span>Start Learning</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileHover={{ y: -2 }}
+                    whileTap={{ scale: 0.99 }}
+                    onClick={() => scrollToSection('features')}
+                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-7 py-3 rounded-xl text-sm sm:text-base font-semibold text-slate-800 bg-white/85 backdrop-blur-md border border-slate-200/90 hover:border-indigo-300 hover:text-indigo-700 hover:bg-white shadow-xs transition-colors duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  >
+                    <span>Explore Features</span>
+                  </motion.button>
+                </motion.div>
+
+                {/* Clean Unboxed Metadata Strip (Zero-Pill Discipline) */}
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.5, delay: 0.32 }}
+                  className="mt-8 pt-6 border-t border-indigo-200/50 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm text-slate-600"
+                >
+                  <span>PDF uploads up to 20 MB</span>
+                  <span aria-hidden="true" className="text-indigo-300">
+                    ·
+                  </span>
+                  <span>Step-by-step AI Tutor</span>
+                  <span aria-hidden="true" className="text-indigo-300">
+                    ·
+                  </span>
+                  <span>Adaptive Quizzes &amp; Flashcards</span>
+                </motion.div>
+              </div>
+
+              {/* Right Column (Below Text on Mobile): Animated Floating AI Education Illustration */}
+              <motion.div
+                initial={{ opacity: 0, y: 18, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.6, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+                className="lg:col-span-6"
+              >
+                <div className="relative">
+                  <div
+                    aria-hidden="true"
+                    className="animate-hero-orb-reverse absolute -inset-4 rounded-[2.25rem] bg-gradient-to-tr from-blue-600/25 via-indigo-500/20 to-violet-600/25 blur-2xl"
+                  />
+                  <div className="animate-landing-float relative p-[2px] rounded-[1.6rem] bg-gradient-to-br from-blue-500/45 via-indigo-400/35 to-violet-500/45 shadow-[0_28px_72px_-18px_rgba(79,70,229,0.3)]">
+                    <div className="p-2.5 rounded-[1.5rem] bg-white/90 backdrop-blur-xl">
+                      <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-slate-50">
+                        <ResilientImage
+                          src={HERO_ILLUSTRATION}
+                          alt="Architectural isometric illustration of an AI-powered university learning studio with floating glass study documents and a luminous cobalt-violet prism"
+                          loading="eager"
+                          fallbackTitle="AI StudyMate Learning Companion"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. CORE FEATURES SECTION — 7 Clean Functional Cards (Zero Empty Sub-Boxes) */}
+        <section id="features" className="py-20 sm:py-24">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+              <div className="max-w-2xl">
+                <p className="text-sm font-semibold text-indigo-600">Core Features</p>
+                <h2 className="mt-2 font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
+                  Everything You Need to Learn Smarter
+                </h2>
+              </div>
+              <p className="text-sm sm:text-base text-slate-600 max-w-md leading-relaxed">
+                Every module below launches directly into your live AI StudyMate workspace—built for
+                daily lectures, assignments, and exam preparation.
+              </p>
+            </div>
+
+            <div className="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-5">
+              {CORE_FEATURES.map((feature) => {
+                const Icon = feature.icon;
+                return (
+                  <button
+                    key={feature.title}
+                    type="button"
+                    onClick={() => openAppRoute(feature.route)}
+                    className={`${feature.spanClass} group text-left p-6 sm:p-7 rounded-2xl bg-white/90 backdrop-blur-sm border border-slate-200/85 hover:border-indigo-300 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-16px_rgba(79,70,229,0.16)] transition-all duration-150 flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600`}
+                  >
+                    <div>
+                      <div
+                        className={`h-11 w-11 rounded-xl ${feature.iconSurface} flex items-center justify-center mb-4 transition-transform duration-150 group-hover:scale-105`}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <h3 className="font-display text-lg font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                        {feature.title}
+                      </h3>
+                      <p className="mt-1.5 text-sm font-medium text-slate-800">
+                        {feature.description}
+                      </p>
+                      <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                        {feature.detail}
+                      </p>
+                    </div>
+
+                    <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs sm:text-sm font-semibold text-indigo-600">
+                      <span>{feature.ctaLabel}</span>
+                      <ArrowUpRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* 4. HOW IT WORKS SECTION — Horizontal on Desktop, Vertical on Mobile */}
+        <section
+          id="how-it-works"
+          className="py-20 sm:py-24 bg-gradient-to-b from-slate-50/80 via-indigo-50/35 to-slate-50/80 border-y border-slate-200/75"
+        >
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl">
+              <p className="text-sm font-semibold text-violet-600">How It Works</p>
+              <h2 className="mt-2 font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
+                Four Simple Steps to Smarter Exam Prep
+              </h2>
+              <p className="mt-3 text-base text-slate-600 leading-relaxed">
+                Go from a raw syllabus PDF or difficult topic to complete mastery without juggling
+                disconnected tools.
+              </p>
+            </div>
+
+            <div className="relative mt-14">
+              {/* Desktop Horizontal Connector */}
+              <div
+                aria-hidden="true"
+                className="hidden lg:block absolute top-8 left-12 right-12 h-px bg-gradient-to-r from-blue-200 via-indigo-300 to-violet-200"
+              />
+
+              {/* Mobile Vertical Connector */}
+              <div
+                aria-hidden="true"
+                className="lg:hidden absolute top-8 bottom-8 left-7 w-px bg-gradient-to-b from-blue-200 via-indigo-300 to-violet-200"
+              />
+
+              <ol className="grid grid-cols-1 lg:grid-cols-4 gap-6 relative">
+                {WORKFLOW_STEPS.map((step) => {
+                  const Icon = step.icon;
+                  return (
+                    <li key={step.number} className="relative flex lg:block gap-5 items-start">
+                      <div className="relative z-10 flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white border border-indigo-200/90 shadow-xs text-indigo-600">
+                        <Icon className="h-6 w-6" />
+                      </div>
+
+                      <div className="flex-1 lg:mt-6 p-6 rounded-2xl bg-white/90 backdrop-blur-sm border border-slate-200/80">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600">
+                          <span className="font-mono tabular-nums">Step {step.number}</span>
+                        </div>
+                        <h3 className="mt-1.5 font-display text-lg font-bold text-slate-900">
+                          {step.number}. {step.title}
+                        </h3>
+                        <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                          {step.description}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          </div>
+        </section>
+
+        {/* 5. UNIFIED WHY CHOOSE & BENEFITS SECTION (Merged Repetitive Sections) */}
+        <section id="why-choose" className="py-20 sm:py-24">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
+              {/* Left Editorial Visual Column */}
+              <div className="lg:col-span-5 flex flex-col justify-between gap-6">
+                <div>
+                  <p className="text-sm font-semibold text-blue-600">Why Choose AI StudyMate</p>
+                  <h2 className="mt-2 font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
+                    Smarter Learning Built Around Real Student Workflows
+                  </h2>
+                  <p className="mt-3 text-base text-slate-600 leading-relaxed">
+                    Instead of scattering notes across chats, folders, and revision apps, keep your
+                    entire semester organized in one calm, personalized workspace.
+                  </p>
+                </div>
+
+                <div className="overflow-hidden rounded-2xl border border-slate-200/85 bg-white">
+                  <div className="aspect-[16/10] w-full overflow-hidden bg-slate-100">
+                    <ResilientImage
+                      src={WORKSPACE_IMAGE}
+                      alt="Bright modern university library desk with a laptop, engineering textbooks, and handwritten study notebook"
+                      fallbackTitle="Focused University Study Workspace"
+                      fallbackIcon={BookOpen}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="px-5 py-4 bg-white border-t border-slate-100">
+                    <p className="text-sm font-semibold text-slate-900">
+                      Built for semester exams, labs, and daily revision
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Private student accounts · Saved PDF library · Persistent study history
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Unified 6-Card Benefits Grid */}
+              <div className="lg:col-span-7 grid sm:grid-cols-2 gap-4 content-center">
+                {WHY_CHOOSE_BENEFITS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={item.title}
+                      className="p-6 rounded-2xl bg-white border border-slate-200/85 hover:border-indigo-200 transition-colors duration-150"
+                    >
+                      <div
+                        className={`h-10 w-10 rounded-xl ${item.accentClass} flex items-center justify-center mb-4`}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <h3 className="font-display text-base font-bold text-slate-900">
+                        {item.title}
+                      </h3>
+                      <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                        {item.description}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. CALL TO ACTION SECTION */}
+        <section className="py-10 sm:py-16">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 via-indigo-700 to-violet-700 px-6 py-14 sm:px-14 sm:py-18 text-center shadow-[0_24px_60px_-20px_rgba(67,56,202,0.45)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-28 -right-24 h-72 w-72 rounded-full bg-white/10 blur-3xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-28 -left-24 h-72 w-72 rounded-full bg-sky-300/15 blur-3xl"
+              />
+
+              <div className="relative max-w-2xl mx-auto">
+                <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                  Ready to Transform Your Learning Experience?
+                </h2>
+                <p className="mt-4 text-base sm:text-lg text-indigo-100 leading-relaxed">
+                  Start your smarter learning journey today with AI StudyMate.
+                </p>
+                <div className="mt-8">
+                  <button
+                    type="button"
+                    onClick={openGetStarted}
+                    className="inline-flex items-center justify-center gap-2 min-h-[50px] px-8 py-3.5 rounded-xl bg-white text-indigo-700 hover:bg-slate-50 text-sm sm:text-base font-bold shadow-md transition-all duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  >
+                    <span>Get Started Now</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 7. ABOUT OUR TEAM — Circular Member Portraits */}
+        <section id="about-team" className="py-20 sm:py-24">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-2xl mx-auto">
+              <p className="text-sm font-semibold text-indigo-600">About Our Team</p>
+              <h2 className="mt-2 font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
+                Team Vikash
+              </h2>
+              <p className="mt-3 text-sm sm:text-base text-slate-600">
+                Bansal Institute of Science &amp; Technology, Bhopal · Hack4Hack Buildathon 1.0
+              </p>
+            </div>
+
+            <div className="mt-12 grid sm:grid-cols-2 gap-6 max-w-4xl mx-auto">
+              {TEAM_MEMBERS.map((member) => (
+                <div
+                  key={member.name}
+                  className="p-6 sm:p-7 rounded-2xl bg-white border border-slate-200/85 hover:border-indigo-200 transition-colors flex flex-col sm:flex-row items-center sm:items-center text-center sm:text-left gap-5"
+                >
+                  <TeamAvatar
+                    src={member.avatar}
+                    name={member.name}
+                    initials={member.initials}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-indigo-600">{member.role}</p>
+                    <h3 className="mt-0.5 font-display text-xl font-bold text-slate-900">
+                      {member.name}
+                    </h3>
+                    <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">{member.focus}</p>
+                    <p className="mt-2 text-xs text-slate-500">{member.institution}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* 8. PREMIUM FOOTER */}
+      <footer id="contact" className="border-t border-slate-200/85 bg-slate-50/90">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-10 border-b border-slate-200/80">
+            {/* Brand & Short Description */}
+            <div className="lg:col-span-4">
+              <button
+                type="button"
+                onClick={() => scrollToSection('home')}
+                className="flex items-center gap-2.5 text-left"
+              >
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white">
+                  <GraduationCap className="h-5 w-5" />
+                </span>
+                <span className="font-display text-base font-bold text-slate-900">
+                  AI StudyMate
+                </span>
+              </button>
+              <p className="mt-3.5 text-sm text-slate-600 leading-relaxed max-w-sm">
+                Learn Smarter. Study Faster. Achieve More. An AI-powered learning platform helping
+                students analyze PDFs, clarify concepts, generate quizzes, and organize exam
+                preparation.
+              </p>
+            </div>
+
+            {/* Quick Navigation Links */}
+            <div className="lg:col-span-2">
+              <h3 className="font-display text-sm font-bold text-slate-900">Quick Links</h3>
+              <ul className="mt-3.5 space-y-2.5 text-sm text-slate-600">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('home')}
+                    className="hover:text-indigo-600 transition-colors"
+                  >
+                    Home
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('features')}
+                    className="hover:text-indigo-600 transition-colors"
+                  >
+                    Features
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('how-it-works')}
+                    className="hover:text-indigo-600 transition-colors"
+                  >
+                    How It Works
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('about-team')}
+                    className="hover:text-indigo-600 transition-colors"
+                  >
+                    About Us
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openAppRoute(user ? '/dashboard' : '/login')}
+                    className="hover:text-indigo-600 transition-colors"
+                  >
+                    {user ? 'Student Dashboard' : 'Login'}
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            {/* Features Links */}
+            <div className="lg:col-span-3">
+              <h3 className="font-display text-sm font-bold text-slate-900">Features</h3>
+              <ul className="mt-3.5 space-y-2.5 text-sm text-slate-600">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openAppRoute('/assistant')}
+                    className="hover:text-indigo-600 transition-colors"
+                  >
+                    AI Chat Assistant
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openAppRoute('/pdf-analyzer')}
+                    className="hover:text-indigo-600 transition-colors"
+                  >
+                    PDF Analyzer &amp; Smart Notes
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openAppRoute('/quizzes')}
+                    className="hover:text-indigo-600 transition-colors"
+                  >
+                    Quiz Generator
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openAppRoute('/flashcards')}
+                    className="hover:text-indigo-600 transition-colors"
+                  >
+                    Flashcards
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openAppRoute('/planner')}
+                    className="hover:text-indigo-600 transition-colors"
+                  >
+                    Study Planner
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openAppRoute('/progress')}
+                    className="hover:text-indigo-600 transition-colors"
+                  >
+                    Progress Dashboard
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            {/* Contact Section */}
+            <div className="lg:col-span-3">
+              <h3 className="font-display text-sm font-bold text-slate-900">Contact</h3>
+              <ul className="mt-3.5 space-y-3 text-sm text-slate-600">
+                <li className="flex items-start gap-2.5">
+                  <Mail className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
+                  <a
+                    href="mailto:vikashsahu1786@gmail.com"
+                    className="hover:text-indigo-600 transition-colors break-all"
+                  >
+                    vikashsahu1786@gmail.com
+                  </a>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <MapPin className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
+                  <span>Bansal Institute of Science &amp; Technology, Bhopal</span>
+                </li>
+                <li className="text-xs text-slate-500 pt-1">
+                  Team Vikash · Vikash Sahu &amp; Vineet Vishwakarma
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+            <p>Copyright © 2026 AI StudyMate. All Rights Reserved.</p>
+            <p>Learn Smarter. Study Faster. Achieve More.</p>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

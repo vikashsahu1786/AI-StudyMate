@@ -1,0 +1,220 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+
+  h1, h2 {
+    text-wrap: balance;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 3D Flashcard Flip */
+.flashcard-scene {
+  perspective: 1200px;
+}
+
+.flashcard-inner {
+  transform-style: preserve-3d;
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.flashcard-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flashcard-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flashcard-back {
+  transform: rotateY(180deg);
+}
+
+/* Clean Markdown Typography for Exam Notes & AI Tutor */
+.study-markdown h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.study-markdown h2 {
+  font-size: 1.075rem;
+  font-weight: 700;
+  margin-top: 1.15rem;
+  margin-bottom: 0.45rem;
+}
+
+.study-markdown h3 {
+  font-size: 0.975rem;
+  font-weight: 600;
+  margin-top: 0.9rem;
+  margin-bottom: 0.35rem;
+}
+
+.study-markdown p {
+  margin-bottom: 0.65rem;
+  line-height: 1.65;
+}
+
+.study-markdown ul,
+.study-markdown ol {
+  margin-bottom: 0.75rem;
+  padding-left: 1.35rem;
+}
+
+.study-markdown ul {
+  list-style-type: disc;
+}
+
+.study-markdown ol {
+  list-style-type: decimal;
+}
+
+.study-markdown li {
+  margin-bottom: 0.3rem;
+  line-height: 1.6;
+}
+
+.study-markdown code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
+  background-color: rgba(79, 70, 229, 0.08);
+}
+
+.dark .study-markdown code {
+  background-color: rgba(129, 140, 248, 0.16);
+}
+
+.study-markdown pre {
+  margin: 0.75rem 0;
+  padding: 0.85rem 1rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  background-color: #0f172a;
+  color: #e2e8f0;
+  font-size: 0.85rem;
+}
+
+.study-markdown pre code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+}
+
+.study-markdown strong {
+  font-weight: 600;
+}
+
+.study-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  font-size: 0.875rem;
+}
+
+.study-markdown th,
+.study-markdown td {
+  border: 1px solid #e2e8f0;
+  padding: 0.45rem 0.65rem;
+  text-align: left;
+}
+
+.dark .study-markdown th,
+.dark .study-markdown td {
+  border-color: #334155;
+}
+
+@keyframes landing-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes hero-orb-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(24px, -18px, 0) scale(1.08);
+    opacity: 0.95;
+  }
+}
+
+@keyframes hero-orb-drift-reverse {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate3d(-22px, 16px, 0) scale(1.06);
+    opacity: 0.9;
+  }
+}
+
+@keyframes hero-gradient-shift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.animate-landing-float {
+  animation: landing-float 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-hero-orb {
+  animation: hero-orb-drift 10s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-hero-orb-reverse {
+  animation: hero-orb-drift-reverse 12s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-hero-gradient {
+  background-size: 220% 220%;
+  animation: hero-gradient-shift 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flashcard-inner {
+    transition: none;
+  }
+
+  .animate-landing-float,
+  .animate-hero-orb,
+  .animate-hero-orb-reverse,
+  .animate-hero-gradient {
+    animation: none;
+  }
+}
